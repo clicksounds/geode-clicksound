@@ -23,7 +23,6 @@ struct ClicksoundSettingValue {
     std::string  m_currentMemeClick;
     std::string  m_currentClick;
     int m_tab = 0;
-    std::string CustomSoundPath;
 
     // Comparison operator
     bool operator==(ClicksoundSettingValue const& other) const = default;
@@ -33,16 +32,15 @@ struct ClicksoundSettingValue {
        return matjson::makeObject({
             {"Tab", m_tab},
             {"Current_Sound_Useful", m_currentClick},
-            {"Current_Sound_Meme", m_currentMemeClick},
-            {"Custom_Sound_Path", CustomSoundPath}
+            {"Current_Sound_Meme", m_currentMemeClick}
         }).dump(matjson::NO_INDENTATION);
     }
 
     // Constructors
     ClicksoundSettingValue() = default;
 
-    ClicksoundSettingValue(int i1,  std::string_view i2,  std::string_view i3, std::string_view val)
-        : m_tab(i1), m_currentClick(i2), m_currentMemeClick(i3), CustomSoundPath(val) {}
+    ClicksoundSettingValue(int i1,  std::string_view i2,  std::string_view i3)
+        : m_tab(i1), m_currentClick(i2), m_currentMemeClick(i3) {}
 
     ClicksoundSettingValue(ClicksoundSettingValue const&) = default;
 };
@@ -54,16 +52,18 @@ struct matjson::Serialize<ClicksoundSettingValue> {
         GEODE_UNWRAP_INTO(std::string x, v.asString());
         if (x == "") {
             Loader::get()->queueInMainThread([=] {
-                return Ok(ClicksoundSettingValue(1, "clicksounds.default", " ", " "));
+                return Ok(ClicksoundSettingValue(1, "clicksounds.default", " "));
             });
         }
         auto value = matjson::parse(x).unwrapOrDefault();
             
+        // backwards compatibility for cs v2.2.2
+        int tab = value["Tab"].asInt().unwrapOr(1) == 0 ? 0 : 1;
+
         return Ok(ClicksoundSettingValue(
-            value["Tab"].asInt().unwrapOr(1), 
+            tab,
             value["Current_Sound_Useful"].asString().unwrapOr("clicksounds.default"), 
-            value["Current_Sound_Meme"].asString().unwrapOr(""), 
-            value["Custom_Sound_Path"].asString().unwrapOr(" ")
+            value["Current_Sound_Meme"].asString().unwrapOr("")
         ));
     }
 };
@@ -120,12 +120,10 @@ class ClicksoundSetterNodeV3 : public SettingValueNodeV3<ClicksoundSetterV3> {
 protected:
     std::vector<CCMenuItemToggler*> m_toggles;
     std::vector<std::pair<CCMenuItemToggler*,const char* >> m_togglerItems;
-    CCMenuItemSpriteExtra* m_folderBtn;
     CCMenuItemSpriteExtra* m_popup;
     CCMenuItemSpriteExtra* m_downloadBtn;
     CCMenuItemSpriteExtra* m_cspiBtn;
     CCMenuItemSpriteExtra* m_clearBtn;
-    CCMenu* m_menufolder;
     CCMenu* m_selectionpopup;
     bool m_ThemeGeode = false;
     CCLabelBMFont* m_nameLabel;
@@ -193,13 +191,6 @@ protected:
     
         cs = setting->clicksound;
         this->setContentSize({ width, 70.f });
-        CCSprite* folderSpr = CCSprite::createWithSpriteFrameName("gj_folderBtn_001.png");
-        folderSpr->setScale(1.0f);
-        m_folderBtn = CCMenuItemSpriteExtra::create(
-            folderSpr,
-            this,
-            menu_selector(ClicksoundSetterNodeV3::onFolder)
-        );
         m_nameLabel = CCLabelBMFont::create("", "bigFont.fnt");
         this->removeChild(this->getNameMenu(), false);
         this->removeChild(this->getButtonMenu(), false);
@@ -218,13 +209,6 @@ protected:
         this->getStatusLabel()->setAnchorPoint({0, 1});
         this->getButtonMenu()->setScale(0.9);
         this->getNameMenu()->setScale(1.2);
-        m_menufolder = CCMenu::create();
-        m_menufolder->addChild(m_folderBtn);
-        m_menufolder->setScale(1);
-        m_menufolder->setLayout(RowLayout::create());
-        m_menufolder->setPosition(ccp(this->getContentSize().width / 2, this->getContentSize().height / 2));
-        this->addChild(m_menufolder);
-    
         m_selectionpopup = CCMenu::create();
         auto btnspr = CCSprite::create("csindexlogo.png"_spr);
         btnspr->setScale(0.5);
@@ -283,8 +267,7 @@ protected:
     
         for (auto value : {
             std::make_pair(0, "Meme"),
-            std::make_pair(1, "Useful")//,
-            //std::make_pair(2, "Custom")
+            std::make_pair(1, "Useful")
         }) {
             auto offSpr = ButtonSprite::create(value.second, 40.f, false, "bigFont.fnt", "GJ_button_04.png", 20.f, 1.0f);
             auto onSpr = ButtonSprite::create(value.second, 40.f, false, "bigFont.fnt", "GJ_button_01.png", 20.f, 1.0f);
@@ -661,32 +644,16 @@ protected:
         SettingValueNodeV3::updateState(invoker);
         float shouldEnable = this->getSetting()->shouldEnable();
 
-        m_menufolder->setVisible(static_cast<int>(this->getValue().m_tab) == 2);
-        m_selectionpopup->setVisible(static_cast<int>(this->getValue().m_tab) != 2);
-        if (this->getValue().m_tab == 2) {
-            std::error_code ec;
-            auto Custompa = this->getValue().CustomSoundPath;
-            if (Custompa.empty() || Custompa == " " || !std::filesystem::is_regular_file(Custompa, ec)) {
-                m_nameLabel->setColor(ccGRAY);
-                m_nameLabel->setOpacity(155);
-                m_nameLabel->setString("");
-            } else {
-                asp::fs::Path filePath(Custompa);
-                m_nameLabel->setString(filePath.filename()->string().c_str());
-                m_nameLabel->setColor(ccWHITE);
-                m_nameLabel->setOpacity(255);
-            }
-        }
         if (this->getValue().m_tab == 1) {
             // current
-            auto Custompa = this->getValue().m_currentClick;
-            if (Custompa.empty() || Custompa == " " || !ClickJson->hassomedata || ClickJson->usefulData.find(Custompa) == ClickJson->usefulData.end()) {
+            auto selectedPack = this->getValue().m_currentClick;
+            if (selectedPack.empty() || selectedPack == " " || !ClickJson->hassomedata || ClickJson->usefulData.find(selectedPack) == ClickJson->usefulData.end()) {
                     m_nameLabel->setColor(ccGRAY);
                     m_nameLabel->setOpacity(155);
                     m_nameLabel->setString("");
                     m_selectionpopup->setPosition(ccp(this->getContentSize().width / 2, this->getContentSize().height * 0.4f));
                 } else {
-                    m_nameLabel->setString(GetJsonName(ClickJson->usefulData.at(Custompa)).c_str());
+                    m_nameLabel->setString(GetJsonName(ClickJson->usefulData.at(selectedPack)).c_str());
                     m_nameLabel->setColor(ccWHITE);
                     m_nameLabel->setOpacity(255);
                     m_selectionpopup->setPosition(ccp(this->getContentSize().width / 2, this->getContentSize().height * 0.5f));
@@ -694,21 +661,20 @@ protected:
         }
         if (this->getValue().m_tab == 0) {
             // meme
-            auto Custompa = this->getValue().m_currentMemeClick;
-            if (Custompa.empty() || Custompa == " " || !ClickJson->hassomedata || ClickJson->memeData.find(Custompa) ==  ClickJson->memeData.end()) {
+            auto selectedPack = this->getValue().m_currentMemeClick;
+            if (selectedPack.empty() || selectedPack == " " || !ClickJson->hassomedata || ClickJson->memeData.find(selectedPack) ==  ClickJson->memeData.end()) {
                     m_nameLabel->setColor(ccGRAY);
                     m_nameLabel->setOpacity(155);
                     m_nameLabel->setString("");
                     m_selectionpopup->setPosition(ccp(this->getContentSize().width / 2, this->getContentSize().height * 0.4f));
                 } else {
-                    m_nameLabel->setString(GetJsonName(ClickJson->memeData.at(Custompa)).c_str());
+                    m_nameLabel->setString(GetJsonName(ClickJson->memeData.at(selectedPack)).c_str());
                     m_nameLabel->setColor(ccWHITE);
                     m_nameLabel->setOpacity(255);
                     m_selectionpopup->setPosition(ccp(this->getContentSize().width / 2, this->getContentSize().height * 0.5f));
                 }
         }
 
-        m_folderBtn->setEnabled(shouldEnable);
         m_popup->setEnabled(shouldEnable);
         m_downloadBtn->setEnabled(shouldEnable);
         m_cspiBtn->setEnabled(shouldEnable);
@@ -737,27 +703,6 @@ protected:
         Changes.m_tab = sender->getTag();
         this->setValue(Changes, static_cast<CCNode*>(sender));
         this->onCommit();
-    }
-     void onFolder(CCObject* sender) {
-        file::FilePickOptions::Filter textFilter;
-        file::FilePickOptions fileOptions;
-        textFilter.description = "Sound effect";
-        textFilter.files = {"*.ogg", "*.mp3", "*.wav"};
-        fileOptions.filters.push_back(textFilter);
-
-        async::spawn(
-            file::pick(file::PickMode::OpenFile, { Mod::get()->getResourcesDir(), { textFilter } }), 
-            [this,sender](Result<std::optional<asp::fs::Path>> res) {
-                if (res.isOk()) {
-                    auto path = res.unwrap();
-                    ClicksoundSettingValue Changes = this->getValue();
-                    Changes.CustomSoundPath = path->string().c_str();
-                    this->setValue(Changes, static_cast<CCNode*>(sender));
-                    this->onCommit();
-                }
-            }
-        );
-
     }
 
 public:

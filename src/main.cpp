@@ -22,40 +22,35 @@ using namespace geode::prelude;
 
 void onsettingsUpdate() {
 	auto selection_release = GetSettingJsonRead("selection-release");
-	ReleaseSound->Setsound(selection_release.Custom_Sound_Path);
 
 	auto selection_clicks = GetSettingJsonRead("selection-clicks");
-	ClickSound->Setsound(selection_clicks.Custom_Sound_Path);
-	
 	if (ClickJson->hassomedata) {
 
-		Custom_OnClick = selection_clicks.M_Tab == 2;
 		if (selection_clicks.M_Tab == 0) {
 			auto list = ClickJson->GetMemeClicks();
 			auto sound = list.find(selection_clicks.Current_Sound_Meme);
 			if (sound != list.end()) {
-				ClickSoundIndex->SetSounds(sound->second.clicks, "click-volume", "selection-clicks");
+				ClickSoundIndex->SetSounds(sound->second.clicks, "click-volume");
 			}
 		} else {
 			auto list = ClickJson->GetUsefulClicks();
 			auto sound = list.find(selection_clicks.Current_Sound_Useful);
 			if (sound != list.end()) {
-				ClickSoundIndex->SetSounds(sound->second.clicks, "click-volume", "selection-clicks");
+				ClickSoundIndex->SetSounds(sound->second.clicks, "click-volume");
 			}
 		}
 
-		Custom_OnLetGo = selection_release.M_Tab == 2;
 		if (selection_release.M_Tab == 0) {
 			auto list = ClickJson->GetMemeReleases();
 			auto sound = list.find(selection_release.Current_Sound_Meme);
 			if (sound != list.end()) {
-				ReleaseSoundIndex->SetSounds(sound->second.releases, "release-volume", "selection-release");
+				ReleaseSoundIndex->SetSounds(sound->second.releases, "release-volume");
 			}
 		} else {
 			auto list = ClickJson->GetUsefulReleases();
 			auto sound = list.find(selection_release.Current_Sound_Useful);
 			if (sound != list.end()) {
-				ReleaseSoundIndex->SetSounds(sound->second.releases, "release-volume", "selection-release");
+				ReleaseSoundIndex->SetSounds(sound->second.releases, "release-volume");
 			}
 		}
 	}
@@ -167,11 +162,7 @@ class $modify(PlayerObject) {
 			return ret;
 
 		// Sound Player
-		if (Custom_OnClick) {
-			ClickSound->Play();
-		} else {
-			ClickSoundIndex->PlayRandom();
-		}
+		ClickSoundIndex->PlayRandom();
 
 		return ret;
 	}
@@ -202,11 +193,7 @@ class $modify(PlayerObject) {
 			return ret;
 
 		// Sound Player
-		if (Custom_OnLetGo) {
-			ReleaseSound->Play();
-		} else {
-			ReleaseSoundIndex->PlayRandom();
-		}
+		ReleaseSoundIndex->PlayRandom();
 
 		return ret;
 	}
@@ -240,11 +227,7 @@ class $modify(csTouchDispatcher, CCTouchDispatcher) {
 			if (clickVolume <= 0 || !isClickEnabled || !isMasterEnabled)
 				return;
 
-			if (Custom_OnClick) {
-				ClickSound->Play();
-			} else {
-				ClickSoundIndex->PlayRandom();
-			}
+			ClickSoundIndex->PlayRandom();
 		}
 
 		// touch end
@@ -254,11 +237,7 @@ class $modify(csTouchDispatcher, CCTouchDispatcher) {
 			if (releaseVolume <= 0 || !isReleaseEnabled || !isMasterEnabled)
 				return;
 
-			if (Custom_OnLetGo) {
-				ReleaseSound->Play();
-			} else {
-				ReleaseSoundIndex->PlayRandom();
-			}
+			ReleaseSoundIndex->PlayRandom();
 		}
 	}
 };

@@ -2,9 +2,6 @@
 #include "jsonReader/Getsettingsinfo.hpp"
 #include <Geode/Geode.hpp>
 
-inline bool Custom_OnClick = false;
-inline bool Custom_OnLetGo = false;
-
 struct downloadedzipStruc {
 	bool StartedDownloading = false;
 };
@@ -19,13 +16,11 @@ using namespace geode::prelude;
 // Custom class for Caching sounds (Make it less laggy for mobile platforms and such)
 class SoundCache {
   public:
-	std::string m_soundFile = "";
-	FMOD::Sound *m_sound;
+	FMOD::Sound *m_sound = nullptr;
 	std::string Volume;
-	std::string custom;
 	FMOD::Channel *soundChannel;
 
-	SoundCache(std::string x, std::string x2) : Volume(x), custom(x2), soundChannel(nullptr) {
+	SoundCache(std::string x) : Volume(x), soundChannel(nullptr) {
 		if (!CS_Group) {
 			FMODAudioEngine::sharedEngine()->m_system->createChannelGroup("CS_Group", &CS_Group);
 		}
@@ -40,23 +35,14 @@ class SoundCache {
 		if (soundFile.c_str()) {
 			if (FMODAudioEngine::sharedEngine()->m_system->createSound(soundFile.c_str(), FMOD_DEFAULT, nullptr, &m_sound) == FMOD_OK) {
 				m_sound->setMode(FMOD_LOOP_OFF);
-				m_soundFile = soundFile;
 			}
 		}
 	}
 
-	void Play(bool TestButton = false) {
-		std::string Paths = GetSettingJsonRead(custom).Custom_Sound_Path;
-		if (m_soundFile != Paths) {
-			Setsound(Paths);
-		}
+	void PlayModded(bool TestButton = false) {
 		if (!m_sound) {
 			return;
 		}
-		PlayModded(TestButton);
-	}
-
-	void PlayModded(bool TestButton = false) {
 		Mod* mod = Mod::get();
 		float getVolume = mod->getSettingValue<int64_t>(Volume);
 		float getMasterVolume = mod->getSettingValue<int64_t>("master-volume");
@@ -121,7 +107,7 @@ class MultiSoundCache {
 		std::srand(static_cast<unsigned>(std::time(nullptr)));
 	}
 
-	void SetSounds(const std::vector<std::string> &soundFiles, const std::string &volume, const std::string &custom) {
+	void SetSounds(const std::vector<std::string> &soundFiles, const std::string &volume) {
 		std::vector<SoundCache *> memsafe = m_sounds;
 		m_sounds.clear();
 		for (auto &sound : memsafe) {
@@ -129,7 +115,7 @@ class MultiSoundCache {
 		}
 		memsafe.clear();
 		for (const auto &soundFile : soundFiles) {
-			SoundCache *sound = new SoundCache(volume, custom);
+			SoundCache *sound = new SoundCache(volume);
 			sound->Setsound(soundFile);
 			m_sounds.push_back(sound);
 		}
@@ -152,6 +138,3 @@ class MultiSoundCache {
 inline MultiSoundCache *ClickSoundIndex = new MultiSoundCache();
 inline MultiSoundCache *ReleaseSoundIndex = new MultiSoundCache();
 
-// Create the classes for Caching
-inline SoundCache *ClickSound = new SoundCache("click-volume", "selection-clicks");
-inline SoundCache *ReleaseSound = new SoundCache("release-volume", "selection-release");

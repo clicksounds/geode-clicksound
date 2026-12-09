@@ -73,17 +73,9 @@ class PreviewSoundSettingNodeV3 : public SettingNodeV3 {
 	}
 	void onPreviewSoundButton(CCObject *) {
 		if (m_setting->clicksound) {
-			if (Custom_OnClick) {
-				ClickSound->Play();
-			} else {
-				ClickSoundIndex->PlayRandom();
-			}
+			ClickSoundIndex->PlayRandom();
 		} else {
-			if (Custom_OnLetGo) {
-				ReleaseSound->Play();
-			} else {
-				ReleaseSoundIndex->PlayRandom();
-			}
+			ReleaseSoundIndex->PlayRandom();
 		}
 	}
 
