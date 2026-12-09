@@ -1,4 +1,6 @@
 # Changelog
+## Version v2.7.3
+* Backend changes were made to prepare for v3.0.0.
 ## Version v2.7.2
 * Fixed a bug where the preview sound button couldn't be pressed.
 * Fixed a bug where the selected pack category couldn't be changed.

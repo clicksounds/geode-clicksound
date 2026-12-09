@@ -120,6 +120,7 @@ class ClicksoundSetterNodeV3 : public SettingValueNodeV3<ClicksoundSetterV3> {
 protected:
     std::vector<CCMenuItemToggler*> m_toggles;
     std::vector<std::pair<CCMenuItemToggler*,const char* >> m_togglerItems;
+    async::TaskHolder<web::WebResponse> m_serverVersionCheckTask;
     CCMenuItemSpriteExtra* m_popup;
     CCMenuItemSpriteExtra* m_downloadBtn;
     CCMenuItemSpriteExtra* m_cspiBtn;
@@ -127,7 +128,8 @@ protected:
     CCMenu* m_selectionpopup;
     bool m_ThemeGeode = false;
     CCLabelBMFont* m_nameLabel;
-    bool cs = false;
+    bool m_cs = false;
+    VersionInfo m_outdatedVer;
     bool m_cspiFilePickerOpen = false;
 
     void Popup(CCObject*) {
@@ -144,7 +146,7 @@ protected:
                 queueInMainThread([=, this]() {
                     onsettingsUpdate();
                     // this is scuffed as hell but without it, the selection menu needs to be opened twice to reload
-                        auto popup = Select::create(static_cast<int>(this->getValue().m_tab) == 0, cs, [=, this](std::string modid) {
+                        auto popup = Select::create(static_cast<int>(this->getValue().m_tab) == 0, m_cs, [=, this](std::string modid) {
                             ClicksoundSettingValue Changes = this->getValue();
                             if (static_cast<int>(this->getValue().m_tab) == 0) {
                                 Changes.m_currentMemeClick = modid;
@@ -160,7 +162,7 @@ protected:
             });
             return;
         }
-        auto popup = Select::create(static_cast<int>(this->getValue().m_tab) == 0,cs,[=, this](std::string modid) {
+        auto popup = Select::create(static_cast<int>(this->getValue().m_tab) == 0, m_cs, [=, this](std::string modid) {
                 ClicksoundSettingValue Changes = this->getValue();
                 if (static_cast<int>(this->getValue().m_tab) == 0) {
                     Changes.m_currentMemeClick = modid;
@@ -189,7 +191,7 @@ protected:
             }
         });
     
-        cs = setting->clicksound;
+        m_cs = setting->clicksound;
         this->setContentSize({ width, 70.f });
         m_nameLabel = CCLabelBMFont::create("", "bigFont.fnt");
         this->removeChild(this->getNameMenu(), false);
@@ -290,7 +292,15 @@ protected:
         return true;
     }
 
-    void onDownloadBtn(CCObject* sender) {
+    static void FailIndexDownload(char const* message) {
+        Loader::get()->queueInMainThread([message] {
+            Notification::create(
+                message,
+                CCSprite::createWithSpriteFrameName("GJ_deleteIcon_001.png")
+            )->show();
+        });
+    }
+    void promptDownload(CCObject* sender) {
         auto downloadPopup = geode::createQuickPopup(
             "Notice",
             "The Click Sounds Index is over <cj>50mb+</c> in size. Are you sure you want to redownload it?\n<cr>All existing click packs will be deleted and replaced with the downloaded index.</c>",
@@ -311,6 +321,41 @@ protected:
         importBtn->setID("import-button"_spr);
         importBtn->setPosition(downloadPopup->getContentSize().width * 0.28, downloadPopup->getContentSize().height * 0.42);
         downloadPopup->m_buttonMenu->addChild(importBtn);
+    };
+    void outdatedPopup(CCObject* sender) {
+        log::warn("Index minCSVersion is '{}', expected '{}'; download failed", Mod::get()->getVersion(), m_outdatedVer);
+        FLAlertLayer::create("Download failed", fmt::format("A mod update is required to download the <cy>Click Sounds Index</c>. Your version is <cr>{}</c> but the index requires <cl>{}</c>.", Mod::get()->getVersion().toVString(), m_outdatedVer.toVString()), "Close")->show();
+        return;
+    };
+    void onDownloadBtn(CCObject* sender) {
+        if (m_outdatedVer > Mod::get()->getVersion()) {
+            outdatedPopup(sender);
+            return;
+        }
+        
+        web::WebRequest req;
+        m_serverVersionCheckTask.spawn(
+            req.get("https://raw.githubusercontent.com/clicksounds/clicks/refs/heads/main/index_list.json"),
+            [this, sender](web::WebResponse res) {
+                if (!res.ok()) {
+                    log::warn("Failed to fetch index_list.json (status {})", res.code());
+                    FailIndexDownload("CS: Download Failed. Couldn't download index.");
+                    return;
+                }
+                auto json = res.json();
+                if (!json) {
+                    log::warn("Failed to parse index_list.json");
+                    FailIndexDownload("CS: Download Failed. Couldn't read index.");
+                    return;
+                }
+                m_outdatedVer = VersionInfo::parse(json.unwrap()["Meta"]["minCSVersion"].asString().unwrapOr("")).unwrap();
+                if (m_outdatedVer > Mod::get()->getVersion()) {
+                    outdatedPopup(sender);
+                    return;
+                }
+                promptDownload(sender);
+            }
+        );
     };
 
     void onDownloadImportBtn(CCObject* sender) {
