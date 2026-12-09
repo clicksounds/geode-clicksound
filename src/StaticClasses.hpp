@@ -1,5 +1,4 @@
 #pragma once
-#include "jsonReader/Getsettingsinfo.hpp"
 #include <Geode/Geode.hpp>
 
 struct downloadedzipStruc {
@@ -10,9 +9,18 @@ static constexpr int CS_MAX_SOUNDS = 12;
 static constexpr float CS_MAX_PITCH_VARIATION_SEMITONES = 1.5f;
 static downloadedzipStruc indexzip;
 inline FMOD::ChannelGroup *CS_Group;
-inline FMOD::DSP *pitchShifterDSP;
 inline std::deque<FMOD::Channel*> CS_ActiveChannels;
+inline float CS_GetPitchFactor(int64_t baseSemitones, int64_t pitchVariation) {
+	float base = std::pow(2.f, static_cast<float>(baseSemitones) / 12.f);
+
+	if (pitchVariation <= 0) return base;
+
+	float rng = (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * 2.f - 1.f;
+	float variationSemitones = rng * (static_cast<float>(pitchVariation) / 10.f) * CS_MAX_PITCH_VARIATION_SEMITONES;
+	return base * std::pow(2.f, variationSemitones / 12.f);
+}
 using namespace geode::prelude;
+
 // Custom class for Caching sounds (Make it less laggy for mobile platforms and such)
 class SoundCache {
   public:
@@ -24,18 +32,17 @@ class SoundCache {
 		if (!CS_Group) {
 			FMODAudioEngine::sharedEngine()->m_system->createChannelGroup("CS_Group", &CS_Group);
 		}
-
-		if (!pitchShifterDSP) {
-			FMODAudioEngine::sharedEngine()->m_system->createDSPByType(FMOD_DSP_TYPE_PITCHSHIFT, &pitchShifterDSP);
-			CS_Group->addDSP(0, pitchShifterDSP);
-		}
 	}
 
 	void Setsound(std::string soundFile) {
-		if (soundFile.c_str()) {
-			if (FMODAudioEngine::sharedEngine()->m_system->createSound(soundFile.c_str(), FMOD_DEFAULT, nullptr, &m_sound) == FMOD_OK) {
-				m_sound->setMode(FMOD_LOOP_OFF);
-			}
+		if (m_sound) {
+			m_sound->release();
+			m_sound = nullptr;
+		}
+		if (soundFile.empty()) return;
+		FMOD_MODE mode = FMOD_CREATESAMPLE | FMOD_LOOP_OFF | FMOD_2D;
+		if (FMODAudioEngine::sharedEngine()->m_system->createSound(soundFile.c_str(), mode, nullptr, &m_sound) != FMOD_OK) {
+			m_sound = nullptr;
 		}
 	}
 
@@ -48,6 +55,7 @@ class SoundCache {
 		float getMasterVolume = mod->getSettingValue<int64_t>("master-volume");
 		bool isSoundsEverywhere = mod->getSettingValue<bool>("sounds-everywhere");
 		int64_t pitchVariation = std::clamp<int64_t>(mod->getSettingValue<int64_t>("pitch-variation"), 0, 10);
+		int64_t baseSemitones = mod->getSettingValue<int64_t>("sfx-semitone");
 		if (getVolume <= 0 && TestButton == true) {
 			getVolume = 1;
 		}
@@ -71,25 +79,14 @@ class SoundCache {
 		}
 
 		FMOD::Channel* newChannel = nullptr;
-		FMODAudioEngine::sharedEngine()->m_system->playSound(m_sound, CS_Group, false, &newChannel);
+		FMODAudioEngine::sharedEngine()->m_system->playSound(m_sound, CS_Group, true, &newChannel);
 		soundChannel = newChannel;
 		if (newChannel) {
 			CS_ActiveChannels.push_back(newChannel);
 			newChannel->setVolume(getVolume / 50.f);
-			if (pitchVariation > 0) {
-				float rng = (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * 2.f - 1.f;
-				float variationSemitones = rng * (static_cast<float>(pitchVariation) / 10.f) * CS_MAX_PITCH_VARIATION_SEMITONES;
-				float pitchFactor = std::pow(2.f, variationSemitones / 12.f);
-				newChannel->setPitch(pitchFactor);
-			}
+			newChannel->setPitch(CS_GetPitchFactor(baseSemitones, pitchVariation));
+			newChannel->setPaused(false);
 		}
-		double semitone = static_cast<double>(Mod::get()->getSettingValue<int64_t>("sfx-semitone")) / 12;
-		if (semitone < 0) {
-			semitone = std::pow(2, semitone); // fix negtive octave
-		} else {
-			semitone += 1;
-		}
-		pitchShifterDSP->setParameterFloat(FMOD_DSP_PITCHSHIFT_PITCH, semitone); // semitone is half a octave
 	}
 
 	~SoundCache() {
@@ -137,4 +134,3 @@ class MultiSoundCache {
 
 inline MultiSoundCache *ClickSoundIndex = new MultiSoundCache();
 inline MultiSoundCache *ReleaseSoundIndex = new MultiSoundCache();
-
