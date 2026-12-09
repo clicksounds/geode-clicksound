@@ -463,7 +463,12 @@ protected:
                         extractDefaultClickPack();
 
                         Loader::get()->queueInMainThread([mod] {
-                            FLAlertLayer::create("Click Sounds", "Successfully cleared index!", "Close")->show();
+                            Loader::get()->queueInMainThread([=] {
+                                Notification::create(
+                                    "CS: Index cleared successfully!",
+                                    CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png")
+                                )->show();
+                            });
                             mod->setSavedValue<bool>("CSINDEXRELOAD", true);
                             mod->setSavedValue<bool>("CSINDEXCLEARING", false);
                         });
