@@ -206,9 +206,7 @@ class $modify(csTouchDispatcher, CCTouchDispatcher) {
 
 		if (uIndex != 0 && uIndex != 2) return;
 
-		#ifdef GEODE_IS_MAC
-			if (PlayLayer::get()) return;
-		#endif
+		if (PlayLayer::get() && !PlayLayer::get()->m_isPaused) return;
 
 		Mod* csMod = Mod::get();
 		bool soundsEverywhere = csMod->getSettingValue<bool>("sounds-everywhere");
@@ -226,7 +224,7 @@ class $modify(csTouchDispatcher, CCTouchDispatcher) {
 
 			if (clickVolume <= 0 || !isClickEnabled || !isMasterEnabled)
 				return;
-
+			
 			ClickSoundIndex->PlayRandom();
 		}
 

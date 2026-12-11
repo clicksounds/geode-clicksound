@@ -2,6 +2,7 @@
 ## Version v2.7.4
 * Sound delay has been reduced.
 * Sound playback speed is now affected by the Base Pitch setting.
+* Fixed a bug on Windows, Android, and iOS where sounds would be played twice during gameplay if sounds everywhere was enabled.
 ## Version v2.7.3
 * Backend changes were made to prepare for v3.0.0.
 ## Version v2.7.2
