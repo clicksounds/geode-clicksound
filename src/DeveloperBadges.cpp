@@ -13,7 +13,7 @@ $on_mod(Loaded) {
 	Uproxide, FireeDev, RayDeeUx.
 
 	Helpers: 
-	AkuLunical.
+	AkuLunical, Hailey
 
 	Index Moderators: 
 	Jaid, Andarian, KinobuNine, yesimapotato, whiteisgrey.
