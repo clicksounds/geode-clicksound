@@ -1,4 +1,6 @@
 # Changelog
+## Version v2.7.5
+* Added support for Geode v6.2.0.
 ## Version v2.7.4
 * Sound delay has been reduced.
 * Sound playback speed is now affected by the Base Pitch setting.
